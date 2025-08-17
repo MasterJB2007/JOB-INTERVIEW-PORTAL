@@ -1,199 +1,138 @@
-import { useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
-import { Dialog } from "@headlessui/react";
-
-const levels = [
-  {
-    level: 1,
-    topics: [
-      {
-        name: "Time Complexity",
-        articles: 6,
-        problems: 15,
-        icon: "⏱️",
-        color: "from-blue-400 to-blue-600",
-      },
-    ],
-  },
-  {
-    level: 2,
-    topics: [
-      {
-        name: "Arrays",
-        articles: 12,
-        problems: 44,
-        icon: "🔢",
-        color: "from-green-400 to-green-600",
-      },
-      {
-        name: "Math",
-        articles: 6,
-        problems: 29,
-        icon: "➗",
-        color: "from-purple-400 to-purple-600",
-      },
-    ],
-  },
-  {
-    level: 3,
-    topics: [
-      {
-        name: "Linked List",
-        articles: 10,
-        problems: 32,
-        icon: "🔗",
-        color: "from-pink-400 to-pink-600",
-      },
-      {
-        name: "Strings",
-        articles: 8,
-        problems: 25,
-        icon: "🔤",
-        color: "from-yellow-400 to-yellow-600",
-      },
-    ],
-  },
-  {
-    level: 4,
-    topics: [
-      {
-        name: "Trees",
-        articles: 9,
-        problems: 30,
-        icon: "🌳",
-        color: "from-lime-400 to-lime-600",
-      },
-      {
-        name: "Graphs",
-        articles: 11,
-        problems: 38,
-        icon: "📉",
-        color: "from-rose-400 to-rose-600",
-      },
-    ],
-  },
-  {
-    level: 5,
-    topics: [
-      {
-        name: "DP",
-        articles: 14,
-        problems: 42,
-        icon: "📈",
-        color: "from-indigo-400 to-indigo-600",
-      },
-      {
-        name: "Backtracking",
-        articles: 5,
-        problems: 21,
-        icon: "🧩",
-        color: "from-orange-400 to-orange-600",
-      },
-    ],
-  },
-  {
-    level: "Master",
-    topics: [
-      {
-        name: "Final Exam",
-        articles: 2,
-        problems: 10,
-        icon: "👑",
-        color: "from-red-400 to-red-600",
-      },
-    ],
-  },
-];
+import { useState, useEffect } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardFooter,
+} from "@/components/ui/card";
 
 const QuizCourse = () => {
+  const location = useLocation();
   const navigate = useNavigate();
- const [unlockedLevel, setUnlockedLevel] = useState(() => {
-  const saved = localStorage.getItem("unlockedLevel");
-  return saved ? parseInt(saved, 10) : 1;
-});
 
-useEffect(() => {
-  localStorage.setItem("unlockedLevel", unlockedLevel);
-}, [unlockedLevel]);
+  const queryParams = new URLSearchParams(location.search);
+  const topic = queryParams.get("topic");
+  const [questions, setQuestions] = useState([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [selectedAnswer, setSelectedAnswer] = useState(null);
+  const [score, setScore] = useState(0);
+  const [loading, setLoading] = useState(true);
 
-useEffect(() => {
-  window.scrollTo(0, 0);
-}, []);
+  const userId = localStorage.getItem("userId");
 
-  const [modalTopic, setModalTopic] = useState(null);
+  // Fetch quiz questions from backend
+  useEffect(() => {
+    const fetchQuestions = async () => {
+      try {
+        setLoading(true);
+        const res = await fetch(
+          `http://localhost:4000/api/quiz/questions/${topic}`
+        );
+        const data = await res.json();
 
-  const handleStartQuiz = (topic, levelIndex) => {
-    if (levelIndex + 1 <= unlockedLevel) {
-      setModalTopic(topic);
+        // Expecting { questions: [ { question, options, answer } ] }
+        setQuestions(data.questions || []);
+      } catch (err) {
+        console.error("Failed to load quiz:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchQuestions();
+  }, [topic]);
+
+  const handleNext = () => {
+    const correctAnswer = questions[currentIndex].answer;
+
+    // ✅ Check answer by index (better than by text)
+    if (selectedAnswer === correctAnswer) {
+      setScore((prev) => prev + 1);
+    }
+
+    if (currentIndex + 1 < questions.length) {
+      setCurrentIndex((prev) => prev + 1);
+      setSelectedAnswer(null);
+    } else {
+      handleSubmitResult();
     }
   };
 
-  const confirmStart = () => {
-    navigate(`/quiz/play?topic=${modalTopic.name.toLowerCase()}`);
-    setModalTopic(null);
-    if (unlockedLevel < levels.length) setUnlockedLevel((prev) => prev + 1);
+  const handleSubmitResult = async () => {
+    try {
+      const finalScore =
+        score + (selectedAnswer === questions[currentIndex].answer ? 1 : 0);
+
+      // Save attempt in backend
+      await fetch("http://localhost:4000/api/quiz/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId,
+          topic,
+          score: finalScore,
+          total: questions.length,
+        }),
+      });
+
+      // Redirect to QuizResult page
+      navigate(`/quiz/result?score=${finalScore}&total=${questions.length}`);
+    } catch (err) {
+      console.error("Failed to submit quiz:", err);
+    }
   };
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, []);
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center min-h-screen text-white">
+        Loading Quiz...
+      </div>
+    );
+  }
+
+  const currentQuestion = questions[currentIndex];
 
   return (
-    <div className="bg-gradient-to-br from-gray-900 to-gray-800 min-h-screen text-white p-10">
-      <h1 className="text-4xl font-bold text-center mb-10 text-cyan-300">Master Your Interview with MCQ Practice</h1>
+    <div className="flex flex-col items-center min-h-screen bg-gray-900 text-white px-6 py-12">
+      <Card className="w-full max-w-2xl bg-gray-800 border border-gray-700 shadow-xl">
+        <CardHeader>
+          <CardTitle className="text-2xl font-bold">
+            {topic.toUpperCase()} Quiz
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <h2 className="text-xl font-semibold mb-6">
+            Q{currentIndex + 1}. {currentQuestion?.question}
+          </h2>
 
-      {levels.map((lvl, idx) => (
-        <div key={lvl.level} className="mb-16 relative">
-          <h2 className="text-xl font-semibold text-center mb-6">Level {lvl.level}</h2>
-
-          <div className="flex justify-center flex-wrap gap-6">
-            {lvl.topics.map((topic) => (
+          <div className="space-y-3">
+            {currentQuestion?.options.map((option, idx) => (
               <div
-                key={topic.name}
-                onClick={() => handleStartQuiz(topic, idx)}
-                className={`relative cursor-pointer w-72 bg-gradient-to-br ${topic.color} text-white rounded-2xl shadow-lg transform hover:scale-105 transition-transform duration-300 border-2 border-transparent ${idx + 1 > unlockedLevel ? 'opacity-40 cursor-not-allowed' : 'hover:border-yellow-400'} group`}
+                key={idx}
+                onClick={() => setSelectedAnswer(idx)} // ✅ save index
+                className={`p-3 rounded-lg border cursor-pointer transition-all ${
+                  selectedAnswer === idx
+                    ? "bg-cyan-600 border-cyan-400"
+                    : "bg-gray-700 border-gray-600 hover:bg-gray-600"
+                }`}
               >
-                <div className="p-6 flex flex-col items-center">
-                  <div className="text-4xl mb-4">{topic.icon}</div>
-                  <h3 className="text-2xl font-bold mb-2 text-center">{topic.name}</h3>
-                  <div className="flex justify-between w-full text-sm text-gray-200">
-                    <div>
-                      <span className="font-semibold">{topic.articles}</span> Articles
-                    </div>
-                    <div>
-                      <span className="font-semibold">{topic.problems}</span> Problems
-                    </div>
-                  </div>
-                  <div className="absolute bottom-3 right-3 bg-white rounded-full p-2 text-black group-hover:scale-110 transition-transform">
-                    ▶️
-                  </div>
-                </div>
+                {option}
               </div>
             ))}
           </div>
-
-          {idx < levels.length - 1 && (
-            <div className="flex justify-center mt-6">
-              <div className="h-1 w-2/3 bg-white rounded-full opacity-20"></div>
-            </div>
-          )}
-        </div>
-      ))}
-
-      {/* Modal */}
-      <Dialog open={!!modalTopic} onClose={() => setModalTopic(null)} className="relative z-50">
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm" aria-hidden="true" />
-        <div className="fixed inset-0 flex items-center justify-center p-4">
-          <Dialog.Panel className="bg-white text-black rounded-xl shadow-xl p-6 w-full max-w-md">
-            <Dialog.Title className="text-xl font-semibold mb-4">Start Quiz</Dialog.Title>
-            <p>Are you ready to begin the <strong>{modalTopic?.name}</strong> quiz?</p>
-            <div className="mt-6 flex justify-end gap-4">
-              <button onClick={() => setModalTopic(null)} className="px-4 py-2 rounded bg-gray-300 hover:bg-gray-400">Cancel</button>
-              <button onClick={confirmStart} className="px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700">Start</button>
-            </div>
-          </Dialog.Panel>
-        </div>
-      </Dialog>
+        </CardContent>
+        <CardFooter className="flex justify-end">
+          <Button
+            disabled={selectedAnswer === null}
+            onClick={handleNext}
+            className="bg-cyan-500 hover:bg-cyan-600 text-white"
+          >
+            {currentIndex + 1 === questions.length ? "Finish" : "Next"}
+          </Button>
+        </CardFooter>
+      </Card>
     </div>
   );
 };

@@ -35,7 +35,7 @@ function App() {
         <Route path="/resumepreview" element={<ResumePreview />} />
         <Route path="/quiz" element={<QuizHome />} />
         <Route path="/quiz/play" element={<QuizPlay />} />
-        <Route path="/quiz/result" element={<QuizResult />} />
+        <Route path="/quiz-result" element={<QuizResult />} />
         <Route path="/quiz/course" element={<QuizCourse />} />
         <Route path="/selectRole" element={<RoleSelector />} />
         <Route path="/interview" element={<InterviewWorkspace />} />

@@ -1,196 +1,133 @@
-import React, { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { PieChart, Pie, Cell, Legend, Tooltip, ResponsiveContainer } from "recharts";
-import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate } from "react-router-dom";
-import { useSpring, animated } from "@react-spring/web";
+import { useEffect, useState } from "react";
+import { useSearchParams, useNavigate } from "react-router-dom";
+import axios from "axios";
 
-const COLORS = ["#28a745", "#dc3545"];
-
-
-const questions = [
-  {
-    question: "What is the time complexity of binary search?",
-    options: ["O(n)", "O(log n)", "O(n log n)", "O(1)"],
-    answer: "O(log n)",
-    explanation: "Binary search divides the array in half each time, giving it a time complexity of O(log n)."
-  },
-  {
-    question: "Which sorting algorithm has the best average-case time complexity?",
-    options: ["Bubble Sort", "Quick Sort", "Merge Sort", "Selection Sort"],
-    answer: "Merge Sort",
-    explanation: "Merge sort consistently performs at O(n log n) in the average case."
-  }
-];
-
-const QuizPlay = () => {
+export default function QuizPlay() {
   const [searchParams] = useSearchParams();
   const topic = searchParams.get("topic");
   const navigate = useNavigate();
-
+  const [questions, setQuestions] = useState([]);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState(null);
-  const [showExplanation, setShowExplanation] = useState(false);
-  const [correctAnswers, setCorrectAnswers] = useState(0);
-  const [showResult, setShowResult] = useState(false);
   const [timer, setTimer] = useState(60);
-
-  const currentQuestion = questions[currentQuestionIndex];
+  const [userAnswers, setUserAnswers] = useState([]);
 
   useEffect(() => {
-    let interval = null;
-    if (!showExplanation) {
-      interval = setInterval(() => {
-        setTimer((prev) => {
-          if (prev <= 1) {
-            clearInterval(interval);
-            handleNext();
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
+    axios
+      .get(`http://localhost:4000/api/quiz/questions/${topic}`)
+      .then((res) => setQuestions(res.data))
+      .catch((err) => console.error("Error fetching questions:", err));
+  }, [topic]);
+
+  useEffect(() => {
+    if (timer > 0) {
+      const countdown = setInterval(() => setTimer((t) => t - 1), 1000);
+      return () => clearInterval(countdown);
     }
-    return () => clearInterval(interval);
-  }, [currentQuestionIndex, showExplanation]);
+    if (timer === 0) {
+      handleNext();
+    }
+  }, [timer]);
 
   const handleOptionSelect = (option) => {
     setSelectedOption(option);
-    setShowExplanation(true);
-    if (option === currentQuestion.answer) {
-      setCorrectAnswers((prev) => prev + 1);
-    }
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
+    setUserAnswers((prev) => [
+      ...prev,
+      { questionId: currentQuestion._id, selectedOption },
+    ]);
+
     setSelectedOption(null);
-    setShowExplanation(false);
     setTimer(60);
 
     if (currentQuestionIndex + 1 < questions.length) {
       setCurrentQuestionIndex((prev) => prev + 1);
     } else {
-      setShowResult(true);
+      try {
+        const userId = localStorage.getItem("userId");
+        const res = await axios.post("http://localhost:4000/api/quiz/submit", {
+          userId,
+          topic,
+          answers: [
+            ...userAnswers,
+            { questionId: currentQuestion._id, selectedOption },
+          ],
+        });
+
+        navigate(
+          `/quiz-result?score=${res.data.score}&total=${questions.length}`
+        );
+      } catch (err) {
+        console.error("Error submitting quiz:", err);
+      }
     }
   };
 
-  const data = [
-    { name: "Correct", value: correctAnswers },
-    { name: "Incorrect", value: questions.length - correctAnswers }
-  ];
+  if (!questions.length) {
+    return (
+      <div className="min-h-screen bg-[#0f172a] text-white flex justify-center items-center">
+        <p className="text-xl">Loading questions...</p>
+      </div>
+    );
+  }
+
+  const currentQuestion = questions[currentQuestionIndex];
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-r from-slate-800 to-slate-900 text-white p-4">
-      <div className="bg-slate-700 rounded-2xl shadow-xl p-8 w-full max-w-2xl transition-all duration-500">
-        {!showResult ? (
-          <>
-            <div className="flex justify-between mb-4 text-sm text-gray-300">
-              <span>Topic: {topic}</span>
-              <span>Time left: {timer}s</span>
-            </div>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={currentQuestionIndex}
-                initial={{ opacity: 0, x: -50 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 50 }}
-                transition={{ duration: 0.5 }}
-              >
-                <h2 className="text-xl font-bold mb-4">
-                  {currentQuestionIndex + 1}. {currentQuestion.question}
-                </h2>
-                <div className="space-y-2">
-                  {currentQuestion.options.map((opt, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => handleOptionSelect(opt)}
-                      disabled={selectedOption}
-                      className={`block w-full text-left px-4 py-2 rounded-xl border transition duration-300 ${selectedOption === opt
-                        ? opt === currentQuestion.answer
-                          ? "bg-green-600 border-green-400"
-                          : "bg-red-600 border-red-400"
-                        : "bg-slate-600 hover:bg-slate-500"
-                        }`}
-                    >
-                      {opt}
-                    </button>
-                  ))}
-                </div>
+    <div className="min-h-screen bg-[#0f172a] text-white px-4 py-10 flex justify-center items-start">
+      <div className="max-w-2xl w-full bg-[#1e293b] rounded-xl shadow-md p-8">
+        {/* Header */}
+        <div className="flex justify-between items-center mb-6 text-sm text-gray-300">
+          <p>
+            Question{" "}
+            <span className="font-semibold text-white">
+              {currentQuestionIndex + 1}
+            </span>{" "}
+            of{" "}
+            <span className="font-semibold text-white">{questions.length}</span>
+          </p>
+          <p className="text-green-400 font-bold">⏳ {timer}s</p>
+        </div>
 
-                {showExplanation && (
-                  <motion.div
-                    className="mt-4 p-4 rounded-xl bg-slate-800 border border-slate-600"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                  >
-                    <p className="font-semibold text-green-400">Correct Answer: {currentQuestion.answer}</p>
-                    <p className="text-sm mt-2 text-gray-300">
-                      {currentQuestion.explanation}
-                    </p>
-                  </motion.div>
-                )}
+        {/* Question */}
+        <h2 className="text-xl sm:text-2xl font-semibold text-white mb-6">
+          {currentQuestion.question}
+        </h2>
 
-                {showExplanation && (
-                  <motion.button
-                    onClick={handleNext}
-                    className="mt-6 bg-indigo-600 px-6 py-2 rounded-xl hover:bg-indigo-500 transition-all"
-                    whileHover={{ scale: 1.05 }}
-                  >
-                    Next
-                  </motion.button>
-                )}
-              </motion.div>
-            </AnimatePresence>
-          </>
-        ) : (
-          <div className="text-center">
-            <h2 className="text-2xl font-bold mb-6">Quiz Result</h2>
-            <ResponsiveContainer width="100%" height={300}>
-              <PieChart>
-                <Pie
-                  data={data}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={100}
-                  fill="#8884d8"
-                  label
-                  isAnimationActive={true}
-                  animationDuration={800}
-                >
-                  {data.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Legend />
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
-
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5 }}
-              className="mt-6 text-center"
+        {/* Options */}
+        <div className="space-y-4">
+          {currentQuestion.options.map((option, idx) => (
+            <button
+              key={idx}
+              onClick={() => handleOptionSelect(option)}
+              className={`w-full text-left px-5 py-3 rounded-lg transition duration-200 border-2 ${
+                selectedOption === option
+                  ? "border-green-500 bg-green-100/10 text-green-300"
+                  : "border-gray-600 hover:border-green-400 hover:bg-white/5"
+              }`}
             >
-              <button
-                onClick={() => navigate("/quiz/course")}
-                className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-6 rounded-full transition-all duration-300 shadow-lg"
-              >
-                Go to Exam Page
-              </button>
-            </motion.div>
+              {option}
+            </button>
+          ))}
+        </div>
 
-
-            <p className="mt-4 text-lg">
-              You answered {correctAnswers} out of {questions.length} correctly.
-            </p>
-          </div>
-        )}
+        {/* Next/Finish Button */}
+        <button
+          onClick={handleNext}
+          disabled={!selectedOption}
+          className={`mt-8 w-full py-3 rounded-lg font-medium text-white transition ${
+            selectedOption
+              ? "bg-green-500 hover:bg-green-600"
+              : "bg-gray-700 cursor-not-allowed"
+          }`}
+        >
+          {currentQuestionIndex + 1 === questions.length
+            ? "Finish Quiz"
+            : "Next"}
+        </button>
       </div>
     </div>
   );
-};
-
-export default QuizPlay;
+}
